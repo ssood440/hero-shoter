@@ -14,6 +14,10 @@ struct FRelaySettings
     int32 Quality=2;
     bool bVSync=false;
     bool bDisplayChosen=false;
+    int32 XP=0;
+    int32 Level=1;
+    int32 Matches=0;
+    int32 Wins=0;
 
     static FRelaySettings& Get();
     static FIntPoint Resolution(int32 Index);
@@ -26,4 +30,5 @@ struct FRelaySettings
     void ApplyAudio() const;
     void ApplyGraphics() const;
     void ApplyAll() const;
+    void RecordMatch(bool bWon);
 };

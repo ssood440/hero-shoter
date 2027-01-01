@@ -2,7 +2,7 @@
   "FileVersion": 3,
   "EngineAssociation": "5.9",
   "Category": "Games",
-  "Description": "Sunbreak | first-person relay combat",
+  "Description": "Sunbreak | first-person hero combat",
   "Modules": [
     {
       "Name": "RelayUE",
