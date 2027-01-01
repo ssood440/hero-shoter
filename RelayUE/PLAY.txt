@@ -1,4 +1,4 @@
-RELAY   /   SUNBREAK     •     Windows x64     /     0.3.0
+RELAY   /   SUNBREAK     •     Windows x64     /     0.5.0
 
 PLAY
 Extract the entire ZIP to a writable folder. Keep Engine and RelayUE beside
@@ -7,35 +7,44 @@ If Windows reports a missing Visual C++ runtime, the Microsoft x64 installer
 is included at Engine\Extras\Redist\en-us\vc_redist.x64.exe.
 
 MENU
-SINGLE PLAYER starts a duel against a bot.
-MULTIPLAYER opens host and join.
+SOLO DUEL starts a first-to-five fight against a bot.
+SOLO SIEGE fills a 5v5 capture-and-escort match with bots.
+MULTIPLAYER opens LAN host and join for duel or siege.
 SETTINGS covers audio, graphics and controls.
 The game starts at 1920 x 1080. Change resolution in SETTINGS / GRAPHICS.
+Local level, XP, matches and wins are saved on this machine.
+
+HEROES
+After loading, click a hero or press 1-8, pick a talent and optional cards,
+then click LOCK HERO or press F.
+1 KITE damage     2 ASHLAR damage     3 VESPER flank     4 NYX flank
+5 KEEL frontline  6 BRUNT frontline   7 LUMEN support    8 MIRA support
+
+LOADOUT
+AGGRESSION +12% damage     TEMPO abilities recharge 15% faster
+BULWARK +15% health
+MOMENTUM +10% speed     MENDER +20% healing received     RESERVE +6 magazine
+Shop with B during a live round. Eliminations grant 100 credits.
 
 CONNECT
-1. The host chooses MULTIPLAYER, then HOST MATCH, and leaves the game running.
+1. The host chooses MULTIPLAYER, then HOST DUEL or HOST SIEGE.
 2. On the same LAN, share the host's local IPv4 address with the other player.
-   With multiple adapters, use the connected Wi-Fi or Ethernet address from
-   ipconfig if the suggested address is wrong.
 3. The other player enters that IPv4 address without a port and selects JOIN MATCH.
-4. Both players load, then a three-second countdown starts the duel.
+4. Players lock a hero, then a three-second countdown starts.
+Siege hosts fill empty seats with bots. A returning player restores the saved loadout when the identity matches.
 
 The host listens on UDP 7777 during a match. Use a trusted private network.
-If you are in different homes, a shared private virtual LAN that routes UDP
-between the PCs can work. Use the host's virtual adapter IPv4 address there.
-This build has no matchmaking, invite codes or internet relay service.
-127.0.0.1 only reaches your own PC. A blocked connection may time out.
-The host leaving ends the session. A guest leaving resets the match.
-This is a private playtest build without authentication or anti-cheat.
+The host leaving ends the session.
 
 DUEL
 First to 5 eliminations or highest score after five minutes. Ties are draws.
-400 HP. The rifle deals 26 on body hits and 52 on helmet hits. The pulse
-deals 95 within 9.5 m and requires line of sight. After five seconds without
-dealing or taking damage you regain 40 HP/s. The two green crosses on the
-outer lanes restore up to 140 HP on contact and recharge in 18 seconds.
-Respawning grants two seconds of protection. Attacking ends it early.
 
-WASD  Move     Space  Jump     Left Shift  Dash     E  Pulse
-Left mouse  Fire     Hold right mouse  Aim     R  Reload
-Esc  Return to menu     T  Host rematch after result     Alt+F4  Exit
+SIEGE
+Team gold attacks. Capture the gold point, then escort the payload.
+Team blue defends. Contesting the point or payload stops progress.
+Attackers win if the payload reaches the goal. Defenders win if time expires.
+Hold Tab for the scoreboard.
+
+WASD  Move     Space  Jump     Left Shift  Mobility     E  Skill     Q  Ultimate
+Left mouse  Fire     Hold right mouse  Aim     R  Reload     B  Shop     Tab  Score
+1-8  Hero     F  Lock     Esc  Menu     T  Host rematch     Alt+F4  Exit

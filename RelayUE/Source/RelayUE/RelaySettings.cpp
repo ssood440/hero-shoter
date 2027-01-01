@@ -46,6 +46,14 @@ void FRelaySettings::Load()
     GConfig->GetInt(TEXT("Relay"),TEXT("Quality"),Quality,GGameUserSettingsIni);
     GConfig->GetBool(TEXT("Relay"),TEXT("VSync"),bVSync,GGameUserSettingsIni);
     GConfig->GetBool(TEXT("Relay"),TEXT("DisplayChosen"),bDisplayChosen,GGameUserSettingsIni);
+    GConfig->GetInt(TEXT("Relay"),TEXT("XP"),XP,GGameUserSettingsIni);
+    GConfig->GetInt(TEXT("Relay"),TEXT("Level"),Level,GGameUserSettingsIni);
+    GConfig->GetInt(TEXT("Relay"),TEXT("Matches"),Matches,GGameUserSettingsIni);
+    GConfig->GetInt(TEXT("Relay"),TEXT("Wins"),Wins,GGameUserSettingsIni);
+    XP=FMath::Max(0,XP);
+    Matches=FMath::Max(0,Matches);
+    Wins=FMath::Max(0,Wins);
+    Level=FMath::Max(1,1+XP/500);
     MasterVolume=FMath::Clamp(MasterVolume,0.f,1.f);
     Sensitivity=FMath::Clamp(Sensitivity,.2f,2.5f);
     FOV=FMath::Clamp(FOV,70.f,110.f);
@@ -72,6 +80,10 @@ void FRelaySettings::Save() const
     GConfig->SetInt(TEXT("Relay"),TEXT("Quality"),Quality,GGameUserSettingsIni);
     GConfig->SetBool(TEXT("Relay"),TEXT("VSync"),bVSync,GGameUserSettingsIni);
     GConfig->SetBool(TEXT("Relay"),TEXT("DisplayChosen"),bDisplayChosen,GGameUserSettingsIni);
+    GConfig->SetInt(TEXT("Relay"),TEXT("XP"),XP,GGameUserSettingsIni);
+    GConfig->SetInt(TEXT("Relay"),TEXT("Level"),Level,GGameUserSettingsIni);
+    GConfig->SetInt(TEXT("Relay"),TEXT("Matches"),Matches,GGameUserSettingsIni);
+    GConfig->SetInt(TEXT("Relay"),TEXT("Wins"),Wins,GGameUserSettingsIni);
     GConfig->Flush(false,GGameUserSettingsIni);
 }
 
@@ -99,4 +111,13 @@ void FRelaySettings::ApplyAll() const
 {
     ApplyAudio();
     ApplyGraphics();
+}
+
+void FRelaySettings::RecordMatch(bool bWon)
+{
+    ++Matches;
+    if (bWon) ++Wins;
+    XP += bWon ? 120 : 60;
+    Level = 1 + XP / 500;
+    Save();
 }
