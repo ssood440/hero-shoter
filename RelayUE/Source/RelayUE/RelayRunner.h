@@ -29,8 +29,8 @@ public:
 	FVector SpawnPoint() const;
 	const struct FRelayHeroDef& Def() const;
 	void RecordPose();
-	void BeginRewind(float Age);
-	void EndRewind();
+	bool SamplePose(float Time, FVector& OutLoc, FRotator& OutRot) const;
+	float ServerNow() const;
 
 	UPROPERTY(ReplicatedUsing=OnRep_Hero) uint8 HeroId = 0;
 	UPROPERTY(Replicated) bool bHeroLocked = false;
@@ -81,6 +81,7 @@ public:
 
 	UFUNCTION() void OnRep_Hero();
 	UFUNCTION(Server, Reliable) void ServerAction(uint8 Action);
+	UFUNCTION(Server, Reliable) void ServerFire(uint16 ShotId, float ClientTime, FRotator Aim);
 	UFUNCTION(Server, Reliable) void ServerSelectHero(uint8 Id, bool bLock);
 	UFUNCTION(Server, Reliable) void ServerSelectTalent(uint8 Id);
 	UFUNCTION(Server, Reliable) void ServerToggleCard(uint8 Id);
@@ -90,7 +91,7 @@ public:
 	UFUNCTION(Client, Reliable) void TookHit(FVector Source, bool Died);
 	UFUNCTION(NetMulticast, Unreliable) void Effects(FVector End, bool IsPulse);
 
-	void FireShot();
+	void FireShot(const FRotator& Aim, float ShotTime);
 	void UseMobility();
 	void UseSkill();
 	void UseUltimate();
@@ -111,8 +112,8 @@ private:
 	void Right(float V);
 	void LookX(float V);
 	void LookY(float V);
-	void Press() { ServerAction(1); }
-	void Release() { ServerAction(0); }
+	void Press() { bTrigger = true; }
+	void Release() { bTrigger = false; }
 	void Mobility() { ServerAction(2); }
 	void Skill() { ServerAction(3); }
 	void Reload() { ServerAction(4); }
@@ -134,9 +135,17 @@ private:
 	void Leave();
 	void BotThink(float Dt);
 	void ActivateAbility(const struct FRelayAbilityDef& Ability, float& Cooldown);
-	bool TraceShot(const FVector& Dir, FHitResult& Result);
+	bool TraceShot(const FVector& Dir, float ShotTime, FHitResult& Result, bool& bCritical);
 	void RefreshMoveSpeed();
-	TArray<FVector> HistoryLoc;
-	TArray<float> HistoryTime;
-	TArray<FVector> RewindSaved;
+	void TryLocalFire();
+	struct FRelayPose
+	{
+		float Time = 0.f;
+		FVector Loc = FVector::ZeroVector;
+		FRotator Rot = FRotator::ZeroRotator;
+	};
+	TArray<FRelayPose> History;
+	uint16 LocalShotId = 0;
+	uint16 LastShotId = 0;
+	float ClientShotDelay = 0.f;
 };

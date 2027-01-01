@@ -322,6 +322,9 @@ void ARelayRunner::ResetFighter(bool NewMatch)
 		UltCharge = 0;
 		ItemMask = 0;
 	}
+	History.Reset();
+	LastShotId = 0;
+	ClientShotDelay = 0.f;
 	ApplyHero();
 	bTrigger = bRegenerating = false;
 	bShopOpen = false;
@@ -467,10 +470,12 @@ void ARelayRunner::ActivateAbility(const FRelayAbilityDef& Ability, float& Coold
 	case ERelayAbilityKind::Railshot:
 	{
 		FHitResult Result;
+		bool Critical = false;
 		const FVector Dir = GetBaseAimRotation().Vector();
-		if (TraceShot(Dir, Result))
+		float Ping = 0.f;
+		if (APlayerState* PS = GetPlayerState()) Ping = FMath::Clamp(PS->ExactPing * 0.001f, 0.f, 0.25f);
+		if (TraceShot(Dir, GetWorld()->GetTimeSeconds() - Ping, Result, Critical))
 		{
-			const bool Critical = Result.GetComponent() && Result.GetComponent()->ComponentHasTag(TEXT("Critical"));
 			RelayCombat::Damage(this, Cast<ARelayRunner>(Result.GetActor()), Critical ? Ability.Power * 1.5f : Ability.Power, Critical);
 			Effects(Result.ImpactPoint, false);
 		}
@@ -511,52 +516,149 @@ void ARelayRunner::UseUltimate()
 	ActivateAbility(Def().Ultimate, Dummy);
 }
 
+float ARelayRunner::ServerNow() const
+{
+	if (const AGameStateBase* State = GetWorld() ? GetWorld()->GetGameState() : nullptr)
+		return State->GetServerWorldTimeSeconds();
+	return GetWorld() ? GetWorld()->GetTimeSeconds() : 0.f;
+}
+
 void ARelayRunner::RecordPose()
 {
-	const float Now = GetWorld()->GetTimeSeconds();
-	HistoryTime.Add(Now);
-	HistoryLoc.Add(GetActorLocation());
-	while (HistoryTime.Num() > 24)
-	{
-		HistoryTime.RemoveAt(0);
-		HistoryLoc.RemoveAt(0);
-	}
+	FRelayPose Pose;
+	Pose.Time = GetWorld()->GetTimeSeconds();
+	Pose.Loc = GetActorLocation();
+	Pose.Rot = GetActorRotation();
+	History.Add(Pose);
+	while (History.Num() > 2 && Pose.Time - History[0].Time > 1.f)
+		History.RemoveAt(0);
 }
 
-void ARelayRunner::BeginRewind(float Age)
+bool ARelayRunner::SamplePose(float Time, FVector& OutLoc, FRotator& OutRot) const
 {
-	RewindSaved.Reset();
-	if (Age <= 0.f) return;
-	const float Target = GetWorld()->GetTimeSeconds() - Age;
+	if (History.Num() == 0)
+	{
+		OutLoc = GetActorLocation();
+		OutRot = GetActorRotation();
+		return false;
+	}
+	if (Time <= History[0].Time)
+	{
+		OutLoc = History[0].Loc;
+		OutRot = History[0].Rot;
+		return true;
+	}
+	if (Time >= History.Last().Time)
+	{
+		OutLoc = History.Last().Loc;
+		OutRot = History.Last().Rot;
+		return true;
+	}
+	for (int32 I = 1; I < History.Num(); ++I)
+	{
+		if (History[I].Time < Time) continue;
+		const FRelayPose& A = History[I - 1];
+		const FRelayPose& B = History[I];
+		const float Span = FMath::Max(0.0001f, B.Time - A.Time);
+		const float Alpha = FMath::Clamp((Time - A.Time) / Span, 0.f, 1.f);
+		OutLoc = FMath::Lerp(A.Loc, B.Loc, Alpha);
+		OutRot = FMath::Lerp(A.Rot, B.Rot, Alpha);
+		return true;
+	}
+	OutLoc = History.Last().Loc;
+	OutRot = History.Last().Rot;
+	return true;
+}
+
+static bool RayObb(const FVector& Start, const FVector& Dir, float Range, const FVector& Center, const FQuat& Rot, const FVector& Extent, float& OutT)
+{
+	const FVector LocalStart = Rot.UnrotateVector(Start - Center);
+	const FVector LocalDir = Rot.UnrotateVector(Dir);
+	float TMin = 0.f;
+	float TMax = Range;
+	for (int32 Axis = 0; Axis < 3; ++Axis)
+	{
+		const float S = LocalStart[Axis];
+		const float D = LocalDir[Axis];
+		const float E = Extent[Axis];
+		if (FMath::Abs(D) < KINDA_SMALL_NUMBER)
+		{
+			if (S < -E || S > E) return false;
+			continue;
+		}
+		float T1 = (-E - S) / D;
+		float T2 = (E - S) / D;
+		if (T1 > T2) Swap(T1, T2);
+		TMin = FMath::Max(TMin, T1);
+		TMax = FMath::Min(TMax, T2);
+		if (TMin > TMax) return false;
+	}
+	OutT = TMin;
+	return true;
+}
+
+bool ARelayRunner::TraceShot(const FVector& Dir, float ShotTime, FHitResult& Result, bool& bCritical)
+{
+	bCritical = false;
+	FVector Origin = GetActorLocation();
+	FRotator PoseRot = GetActorRotation();
+	SamplePose(ShotTime, Origin, PoseRot);
+	const FVector Start = Origin + FVector(0, 0, 64);
+	const FVector Unit = Dir.GetSafeNormal();
+	const float Range = Def().Weapon.Range;
+	const FVector End = Start + Unit * Range;
+
+	FCollisionQueryParams Params(NAME_None, false, this);
+	for (TActorIterator<ARelayRunner> It(GetWorld()); It; ++It)
+		Params.AddIgnoredActor(*It);
+
+	const bool bWorldHit = GetWorld()->LineTraceSingleByChannel(Result, Start, End, ECC_Visibility, Params);
+	float BestT = bWorldHit ? Result.Distance : Range;
+	ARelayRunner* BestVictim = nullptr;
+	bool bBestCrit = false;
+	FVector BestPoint = bWorldHit ? Result.ImpactPoint : End;
+
+	struct FRelayHitBox { FVector Offset; FVector Extent; bool bHead; };
+	static const FRelayHitBox Boxes[] = {
+		{ FVector(0, 0, 6), FVector(24.5f, 30.f, 39.f), false },
+		{ FVector(0, 0, 66), FVector(20.f, 20.f, 21.f), true },
+		{ FVector(20, 0, 67), FVector(1.5f, 19.f, 5.f), true },
+		{ FVector(0, -15, -60), FVector(18.f, 11.5f, 27.f), false },
+		{ FVector(0, 15, -60), FVector(18.f, 11.5f, 27.f), false },
+		{ FVector(0, -35, 24), FVector(22.5f, 7.5f, 17.f), false },
+		{ FVector(0, 35, 24), FVector(22.5f, 7.5f, 17.f), false },
+	};
+
 	for (TActorIterator<ARelayRunner> It(GetWorld()); It; ++It)
 	{
-		RewindSaved.Add(It->GetActorLocation());
-		if (*It == this || It->HistoryTime.Num() == 0) continue;
-		int32 Best = 0;
-		for (int32 I = 0; I < It->HistoryTime.Num(); ++I)
-			if (It->HistoryTime[I] <= Target) Best = I;
-		It->SetActorLocation(It->HistoryLoc[Best], false, nullptr, ETeleportType::TeleportPhysics);
+		ARelayRunner* Other = *It;
+		if (Other == this || Other->Health <= 0.f) continue;
+		FVector Loc;
+		FRotator Rot;
+		Other->SamplePose(ShotTime, Loc, Rot);
+		const FQuat Quat = Rot.Quaternion();
+		for (const FRelayHitBox& Box : Boxes)
+		{
+			float T = 0.f;
+			const FVector Center = Loc + Quat.RotateVector(Box.Offset);
+			if (!RayObb(Start, Unit, BestT, Center, Quat, Box.Extent, T)) continue;
+			if (T >= BestT) continue;
+			BestT = T;
+			BestVictim = Other;
+			bBestCrit = Box.bHead;
+			BestPoint = Start + Unit * T;
+		}
 	}
-}
 
-void ARelayRunner::EndRewind()
-{
-	if (RewindSaved.Num() == 0) return;
-	int32 Index = 0;
-	for (TActorIterator<ARelayRunner> It(GetWorld()); It; ++It)
+	if (BestVictim)
 	{
-		if (RewindSaved.IsValidIndex(Index))
-			It->SetActorLocation(RewindSaved[Index], false, nullptr, ETeleportType::TeleportPhysics);
-		++Index;
+		Result = FHitResult(BestVictim, nullptr, BestPoint, -Unit);
+		Result.Distance = BestT;
+		Result.bBlockingHit = true;
+		bCritical = bBestCrit;
+		return true;
 	}
-	RewindSaved.Reset();
-}
-
-bool ARelayRunner::TraceShot(const FVector& Dir, FHitResult& Result)
-{
-	const FVector Start = GetActorLocation() + FVector(0, 0, 64);
-	const FVector End = Start + Dir.GetSafeNormal() * Def().Weapon.Range;
-	return GetWorld()->LineTraceSingleByChannel(Result, Start, End, ECC_Visibility, FCollisionQueryParams(NAME_None, false, this));
+	return bWorldHit;
 }
 
 void ARelayRunner::Effects_Implementation(FVector End, bool IsPulse)
@@ -589,17 +691,14 @@ void ARelayRunner::TookHit_Implementation(FVector Source, bool Died)
 	}
 }
 
-void ARelayRunner::FireShot()
+void ARelayRunner::FireShot(const FRotator& AimRot, float ShotTime)
 {
 	const FRelayWeaponDef& W = Def().Weapon;
 	if (!Ammo) { ReloadTime = W.Reload; return; }
 	--Ammo;
 	ShotDelay += W.Interval * (OverdriveTime > 0.f ? .55f : 1.f);
 	Protection = 0;
-	float Ping = 0.f;
-	if (APlayerState* PS = GetPlayerState()) Ping = FMath::Clamp(PS->ExactPing * 0.001f, 0.f, 0.25f);
-	BeginRewind(Ping);
-	const FVector Aim = GetBaseAimRotation().Vector();
+	const FVector Aim = AimRot.Vector();
 	const int32 Pellets = FMath::Max(1, W.Pellets);
 	FVector LastEnd = GetActorLocation() + Aim * W.Range;
 	for (int32 I = 0; I < Pellets; ++I)
@@ -611,7 +710,8 @@ void ARelayRunner::FireShot()
 			Dir.Normalize();
 		}
 		FHitResult Result;
-		if (TraceShot(Dir, Result))
+		bool Critical = false;
+		if (TraceShot(Dir, ShotTime, Result, Critical))
 		{
 			LastEnd = Result.ImpactPoint;
 			ARelayRunner* Other = Cast<ARelayRunner>(Result.GetActor());
@@ -619,15 +719,40 @@ void ARelayRunner::FireShot()
 				RelayCombat::Heal(this, Other, W.Heal);
 			else
 			{
-				const bool Critical = Result.GetComponent() && Result.GetComponent()->ComponentHasTag(TEXT("Critical"));
 				const float Damage = (Critical ? W.Damage * W.HeadMultiplier : W.Damage) * DamageMul;
 				RelayCombat::Damage(this, Other, Damage, Critical);
 			}
 		}
 		else LastEnd = GetActorLocation() + FVector(0, 0, 64) + Dir * W.Range;
 	}
-	EndRewind();
 	Effects(LastEnd, false);
+}
+
+void ARelayRunner::ServerFire_Implementation(uint16 ShotId, float ClientTime, FRotator Aim)
+{
+	if (!InPlay() || !bHeroLocked || Health <= 0.f) return;
+	if (ShotId <= LastShotId) return;
+	LastShotId = ShotId;
+	if (ReloadTime > 0.f || ShotDelay > 0.02f) return;
+	if (Aim.ContainsNaN()) return;
+	const float Now = GetWorld()->GetTimeSeconds();
+	const float Age = ServerNow() - ClientTime;
+	if (Age > 0.35f || Age < -0.08f)
+	{
+		UE_LOG(LogTemp, Display, TEXT("RELAY reject shot age %.3f"), Age);
+		return;
+	}
+	const float ShotTime = Now - FMath::Clamp(Age, 0.f, 0.25f);
+	FireShot(Aim, ShotTime);
+}
+
+void ARelayRunner::TryLocalFire()
+{
+	if (!IsLocallyControlled() || bBot || !bTrigger || !InPlay() || !bHeroLocked) return;
+	if (ReloadTime > 0.f || ClientShotDelay > 0.f || Ammo <= 0) return;
+	++LocalShotId;
+	ServerFire(LocalShotId, ServerNow(), GetControlRotation());
+	ClientShotDelay += Def().Weapon.Interval * (OverdriveTime > 0.f ? .55f : 1.f);
 }
 
 void ARelayRunner::Tick(float Dt)
@@ -675,7 +800,7 @@ void ARelayRunner::Tick(float Dt)
 			if (ReloadTime <= 0) Ammo = MagSize();
 		}
 		ShotDelay = FMath::Max(-Dt, ShotDelay - Dt);
-		if (InPlay() && bTrigger && ReloadTime <= 0 && ShotDelay <= 0) FireShot();
+		if (bBot && InPlay() && bTrigger && ReloadTime <= 0 && ShotDelay <= 0) FireShot(GetBaseAimRotation(), GetWorld()->GetTimeSeconds());
 		else if (!bTrigger || ReloadTime > 0) ShotDelay = FMath::Max(0.f, ShotDelay);
 		bRegenerating = Health > 0.f && Health < MaxHealth && GetWorld()->GetTimeSeconds() - LastCombat >= 5;
 		if (bRegenerating) Health = FMath::Min(MaxHealth, Health + 40 * Dt * HealMul);
@@ -686,6 +811,8 @@ void ARelayRunner::Tick(float Dt)
 		return;
 	}
 	if (!IsLocallyControlled()) return;
+	ClientShotDelay = FMath::Max(0.f, ClientShotDelay - Dt);
+	TryLocalFire();
 	for (float* T : { &Confirm, &Hurt, &Kick, &Feedback, &KillTime, &RespawnTime }) *T = FMath::Max(0.f, *T - Dt);
 	const bool bAim = bAimHeld && ReloadTime <= 0;
 	AimTime = FMath::Clamp(AimTime + Dt * (bAim ? 1.f / .18f : -1.f / .14f), 0.f, 1.f);
