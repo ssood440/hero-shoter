@@ -203,8 +203,13 @@ void ARelayController::OpenMenu()
 		{
 			const bool Host = FParse::Param(FCommandLine::Get(), TEXT("TestHost"));
 			SelectMenu(5);
-			if (AddressBox) AddressBox->SetText(FText::FromString(TEXT("127.0.0.1")));
-			SelectMenu(Host ? 1 : 2);
+			FTimerHandle JoinHandle;
+			GetWorldTimerManager().SetTimer(JoinHandle, FTimerDelegate::CreateWeakLambda(this, [this, Host]()
+			{
+				if (AddressBox) AddressBox->SetText(FText::FromString(TEXT("127.0.0.1")));
+				UE_LOG(LogTemp, Display, TEXT("CHECK duel %s"), Host ? TEXT("host") : TEXT("join"));
+				SelectMenu(Host ? 1 : 2);
+			}), 0.12f, false);
 		}), 1.f, false);
 	}
 #endif
@@ -222,6 +227,10 @@ void ARelayController::SelectMenu(int Action)
 	if (Action == 2)
 	{
 		FString IP = AddressBox.IsValid() ? AddressBox->GetText().ToString().TrimStartAndEnd() : FString();
+#if !UE_BUILD_SHIPPING
+		if (IP.IsEmpty() && FParse::Param(FCommandLine::Get(), TEXT("DuelCheck")))
+			IP = TEXT("127.0.0.1");
+#endif
 		TArray<FString> Fields;
 		IP.ParseIntoArray(Fields, TEXT("."), false);
 		bool Valid = Fields.Num() == 4;
