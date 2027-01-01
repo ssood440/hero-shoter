@@ -1,0 +1,13 @@
+{
+  "FileVersion": 3,
+  "EngineAssociation": "5.9",
+  "Category": "Games",
+  "Description": "Sunbreak | first-person relay combat",
+  "Modules": [
+    {
+      "Name": "RelayUE",
+      "Type": "Runtime",
+      "LoadingPhase": "Default"
+    }
+  ]
+}
