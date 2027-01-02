@@ -18,8 +18,8 @@ Open `RelayUE/Play.cmd`. See `RelayUE/PLAY.txt` for controls, heroes, loadout, s
 - `RelayUE/Source/RelayUE/RelayController.*` — menu flow and local progression
 - `RelayUE/Source/RelayUE/RelayHUD.*` — combat HUD, loadout, shop, and scoreboard
 
-## Current slice
+## 0.6.0 private playtest
 
-Playable now: 1v1 duel, 5v5 siege, solo bots, eight original heroes, ultimates, talents, cards, in-match shop, scoreboard, local XP, LAN, hitscan rewind, and basic reconnect restore.
+The current build uses Kite and the carbine for everyone. Champion and loadout selection are hidden. Duel and Siege support bots, LAN and Epic Online Services rooms. Escape opens Resume or Leave Match. The HUD displays FPS, ping and packet loss. See RelayUE/PLAY.txt for controls.
 
-Still later: matchmaking, accounts backend, internet relay, a compiled dedicated server on an engine that supports server targets, and authored art/audio.
+Use RelayUE/Build.cmd before PlayOnline.ps1 for development. See RelayUE/README.md for private Windows packaging. The game uses a player-hosted listen server. A dedicated server and public matchmaking remain future work.

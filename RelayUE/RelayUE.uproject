@@ -3,6 +3,7 @@
   "EngineAssociation": "5.9",
   "Category": "Games",
   "Description": "Sunbreak | first-person hero combat",
+  "Plugins": [{"Name":"OnlineSubsystemEOS","Enabled":true}],
   "Modules": [
     {
       "Name": "RelayUE",

@@ -214,15 +214,6 @@ void ARelayRunner::SetupPlayerInputComponent(UInputComponent* Input)
 	Input->BindAction("Ultimate", IE_Pressed, this, &ARelayRunner::Ultimate);
 	Input->BindKey(EKeys::Escape, IE_Pressed, this, &ARelayRunner::Leave);
 	Input->BindAction("ResetRound", IE_Pressed, this, &ARelayRunner::RestartRound);
-	Input->BindAction("LockHero", IE_Pressed, this, &ARelayRunner::LockHero);
-	Input->BindAction("Hero1", IE_Pressed, this, &ARelayRunner::Hero1);
-	Input->BindAction("Hero2", IE_Pressed, this, &ARelayRunner::Hero2);
-	Input->BindAction("Hero3", IE_Pressed, this, &ARelayRunner::Hero3);
-	Input->BindAction("Hero4", IE_Pressed, this, &ARelayRunner::Hero4);
-	Input->BindAction("Hero5", IE_Pressed, this, &ARelayRunner::Hero5);
-	Input->BindAction("Hero6", IE_Pressed, this, &ARelayRunner::Hero6);
-	Input->BindAction("Hero7", IE_Pressed, this, &ARelayRunner::Hero7);
-	Input->BindAction("Hero8", IE_Pressed, this, &ARelayRunner::Hero8);
 	Input->BindAction("Shop", IE_Pressed, this, &ARelayRunner::ToggleShop);
 	Input->BindAction("Scoreboard", IE_Pressed, this, &ARelayRunner::ShowScore);
 	Input->BindAction("Scoreboard", IE_Released, this, &ARelayRunner::HideScore);
@@ -282,7 +273,11 @@ void ARelayRunner::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLife
 	DOREPLIFETIME(ARelayRunner, Protection);
 }
 
-void ARelayRunner::Leave() { if (auto* PC = Cast<ARelayController>(GetController())) PC->Back(); }
+void ARelayRunner::Leave()
+{
+    bTrigger = bShopOpen = bScoreboard = false;
+    if (auto* PC = Cast<ARelayController>(GetController())) PC->Back();
+}
 void ARelayRunner::RestartRound() { ServerAction(5); }
 bool ARelayRunner::InPlay() const
 {
@@ -771,7 +766,20 @@ void ARelayRunner::Tick(float Dt)
 			UE_LOG(LogTemp, Display, TEXT("CHECK phase %d time %d guest %d hp %.1f ammo %d kits %d regen %d score %d:%d"), State->Phase, Now, int(bGuest), Health, Ammo, State->Packs, int(bRegenerating), State->HostKills, State->GuestKills);
 			if (State->Phase == 2)
 			{
-				if (Now == 299 || Now == 290) Press();
+				if (Now == 296 && bGuest && FParse::Param(FCommandLine::Get(),TEXT("CheckLeave")))
+                {
+                    auto* PC = CastChecked<ARelayController>(GetController());
+                    Leave();
+                    if (PC->Menu.IsValid()) PC->SelectMenu(91);
+                    if (!PC->Menu.IsValid())
+                    {
+                        Leave();
+                        if (PC->Menu.IsValid()) PC->SelectMenu(92);
+                        UE_LOG(LogTemp, Display, TEXT("CHECK resume and leave requested"));
+                    }
+                    return;
+                }
+                if (Now == 299 || Now == 290) Press();
 				if ((Now == 298 && !bGuest) || Now == 289) Release();
 				if (Now == 297) if (auto* PC = Cast<APlayerController>(GetController())) PC->ConsoleCommand(TEXT("Shot showui"));
 			}
@@ -779,8 +787,6 @@ void ARelayRunner::Tick(float Dt)
 	}
 #endif
 	if (bBot && HasAuthority()) BotThink(Dt);
-	if (IsLocallyControlled() && !bHeroLocked && FParse::Param(FCommandLine::Get(), TEXT("DuelCheck")))
-		ServerSelectHero(0, true);
 	if (IsLocallyControlled() && bHeroLocked && !bReady && (GetNetMode() != NM_Standalone || State->bSolo))
 	{
 		ServerAction(6);
