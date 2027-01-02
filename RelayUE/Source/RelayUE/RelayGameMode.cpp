@@ -111,10 +111,6 @@ void ARelayMode::FillBots()
 			if (!Bot) break;
 			Bot->bBot = true;
 			Bot->SetTeam(Team, Slot);
-			const uint8 Pick = uint8(FMath::Rand() % FRelayCatalog::Count());
-			Bot->HeroId = Pick;
-			Bot->TalentId = uint8(FMath::Rand() % FRelayCatalog::TalentCount());
-			Bot->CardMask = uint8(FMath::Rand() % 8);
 			Bot->ApplyHero();
 			Bot->bHeroLocked = true;
 			Bot->bReady = true;
@@ -123,7 +119,7 @@ void ARelayMode::FillBots()
 				AI->Possess(Bot);
 				AI->SetControlRotation(FRotator(0, Team ? 180 : 0, 0));
 			}
-			UE_LOG(LogTemp, Display, TEXT("RELAY bot team %d as %s"), Team, FRelayCatalog::Hero(Pick).Name);
+			UE_LOG(LogTemp, Display, TEXT("RELAY bot team %d as %s"), Team, Bot->Def().Name);
 		}
 	}
 }
@@ -149,16 +145,14 @@ void ARelayMode::RestartPlayer(AController* NewPlayer)
 	if (auto* P = Cast<ARelayRunner>(NewPlayer->GetPawn()))
 	{
 		P->SetTeam(Team, Slot);
+        P->bHeroLocked = true;
 		if (Old)
 		{
-			P->HeroId = Old->HeroId;
-			P->TalentId = Old->TalentId;
-			P->CardMask = Old->CardMask;
 			P->ItemMask = Old->ItemMask;
 			P->Credits = Old->Credits;
 			P->Kills = Old->Kills;
 			P->Deaths = Old->Deaths;
-			P->bHeroLocked = Old->bHeroLocked;
+
 			P->ApplyHero();
 			P->Health = P->MaxHealth;
 			UE_LOG(LogTemp, Display, TEXT("RELAY restored %s"), *Key);

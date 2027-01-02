@@ -1,4 +1,4 @@
-RELAY   /   SUNBREAK     •     Windows x64     /     0.5.0
+RELAY   /   SUNBREAK     •     Windows x64     /     0.6.0 / Rooms v4
 
 PLAY
 Extract the entire ZIP to a writable folder. Keep Engine and RelayUE beside
@@ -9,28 +9,30 @@ is included at Engine\Extras\Redist\en-us\vc_redist.x64.exe.
 MENU
 SOLO DUEL starts a first-to-five fight against a bot.
 SOLO SIEGE fills a 5v5 capture-and-escort match with bots.
-MULTIPLAYER opens LAN host and join for duel or siege.
+MULTIPLAYER opens online rooms and LAN host and join for duel or siege.
 SETTINGS covers audio, graphics and controls.
 The game starts at 1920 x 1080. Change resolution in SETTINGS / GRAPHICS.
 Local level, XP, matches and wins are saved on this machine.
 
-HEROES
-After loading, click a hero or press 1-8, pick a talent and optional cards,
-then click LOCK HERO or press F.
-1 KITE damage     2 ASHLAR damage     3 VESPER flank     4 NYX flank
-5 KEEL frontline  6 BRUNT frontline   7 LUMEN support    8 MIRA support
+CARBINE PLAYTEST
+Everyone spawns as Kite with a carbine. The countdown starts automatically.
+The upper left shows FPS, ping and incoming/outgoing packet loss. When hosting
+multiple guests, the highest value for each metric is shown across peers.
+Press Esc for Resume or Leave Match. Opening the menu does not stop play.
+Leaving as host ends the match. A guest can join again while the host stays.
 
-LOADOUT
-AGGRESSION +12% damage     TEMPO abilities recharge 15% faster
-BULWARK +15% health
-MOMENTUM +10% speed     MENDER +20% healing received     RESERVE +6 magazine
+ONLINE ROOMS v4
+Both players open Multiplayer > Online Rooms and enter the same 8-16 letters
+or digits. Create Duel or Create Siege first, then Join Room on the other PC.
+Sign in with separate eligible Epic accounts when prompted. Wait for cleanup
+when returning from a previous room. Share codes only with trusted testers.
 Shop with B during a live round. Eliminations grant 100 credits.
 
 CONNECT
 1. The host chooses MULTIPLAYER, then HOST DUEL or HOST SIEGE.
 2. On the same LAN, share the host's local IPv4 address with the other player.
 3. The other player enters that IPv4 address without a port and selects JOIN MATCH.
-4. Players lock a hero, then a three-second countdown starts.
+4. When both sides are ready, a three-second countdown starts.
 Siege hosts fill empty seats with bots. A returning player restores the saved loadout when the identity matches.
 
 The host listens on UDP 7777 during a match. Use a trusted private network.
@@ -47,4 +49,4 @@ Hold Tab for the scoreboard.
 
 WASD  Move     Space  Jump     Left Shift  Mobility     E  Skill     Q  Ultimate
 Left mouse  Fire     Hold right mouse  Aim     R  Reload     B  Shop     Tab  Score
-1-8  Hero     F  Lock     Esc  Menu     T  Host rematch     Alt+F4  Exit
+Esc  Menu     T  Host rematch     Alt+F4  Exit

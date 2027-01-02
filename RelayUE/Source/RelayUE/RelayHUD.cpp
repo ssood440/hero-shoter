@@ -1,4 +1,7 @@
 #include "RelayHUD.h"
+#include "Engine/NetConnection.h"
+#include "Engine/NetDriver.h"
+#include "GameFramework/PlayerState.h"
 #include "RelayRunner.h"
 #include "RelayGameState.h"
 #include "RelayCatalog.h"
@@ -167,7 +170,7 @@ void ARelayHUD::DrawHUD()
 		Rect(190, B - 105, 185, 24, Navy);
 		Text(P->Protection > 0 ? TEXT("PROTECTED") : P->AntiHealTime > 0 ? TEXT("ANTI-HEAL") : P->SlowTime > 0 ? TEXT("SLOWED") : P->PackFlash > 0 ? TEXT("HEALTH PACK") : TEXT("+ REGENERATING"), 282, B - 93, 15, P->AntiHealTime > 0 ? Gold : Mint);
 	}
-	Text(TEXT("TAB  SCORE     B  SHOP"), X, B - 8, 12, Ice);
+	Text(TEXT("TAB  SCORE     B  SHOP     ESC  MENU"), R, B - 94, 13, Ice, 1);
 
 	if (P->bReveal && M->Phase == 2)
 	{
@@ -182,66 +185,50 @@ void ARelayHUD::DrawHUD()
 		}
 	}
 
-	if (M->Phase == 0 || !P->bHeroLocked)
-	{
-		Rect(X - 430, Y - 250, 860, 500, Navy);
-		Text(TEXT("SELECT LOADOUT"), X, Y - 220, 28, Mint);
-		Text(TEXT("1-8 hero     click talent and cards     F lock"), X, Y - 188, 16, Ice);
-		for (int32 I = 0; I < FRelayCatalog::Count(); ++I)
-		{
-			const FRelayHeroDef& Pick = FRelayCatalog::Hero(I);
-			const float Col = float(I % 4);
-			const float Row = float(I / 4);
-			const float Left = X - 400 + Col * 200;
-			const float Top = Y - 160 + Row * 90;
-			const bool Chosen = P->HeroId == I;
-			Rect(Left, Top, 188, 80, Chosen ? Steel : Navy);
-			Rect(Left, Top, 188, 4, Chosen ? Mint : Ice);
-			Text(FString::Printf(TEXT("%d"), I + 1), Left + 16, Top + 22, 16, Gold, 0);
-			Text(Pick.Name, Left + 40, Top + 22, 18, White, 0);
-			Text(FRelayCatalog::RoleName(Pick.Role), Left + 16, Top + 50, 13, Ice, 0);
-		}
-		for (int32 I = 0; I < FRelayCatalog::TalentCount(); ++I)
-		{
-			const FRelayTalentDef& Talent = FRelayCatalog::Talent(I);
-			const float Left = X - 400 + I * 270;
-			const float Top = Y + 30;
-			const bool Chosen = P->TalentId == I;
-			Rect(Left, Top, 250, 54, Chosen ? Steel : Navy);
-			Rect(Left, Top, 250, 4, Chosen ? Mint : Ice);
-			Text(Talent.Name, Left + 125, Top + 20, 14, White);
-			Text(Talent.Detail, Left + 125, Top + 38, 11, Ice);
-			AddHitBox(FVector2D(Left * S, Top * S), FVector2D(250 * S, 54 * S), FName(*FString::Printf(TEXT("Talent%d"), I)), true);
-		}
-		for (int32 I = 0; I < FRelayCatalog::CardCount(); ++I)
-		{
-			const FRelayCardDef& Card = FRelayCatalog::Card(I);
-			const float Left = X - 400 + I * 270;
-			const float Top = Y + 94;
-			const bool Chosen = (P->CardMask & (1 << I)) != 0;
-			Rect(Left, Top, 250, 54, Chosen ? Steel : Navy);
-			Rect(Left, Top, 250, 4, Chosen ? Gold : Ice);
-			Text(Card.Name, Left + 125, Top + 20, 14, White);
-			Text(Card.Detail, Left + 125, Top + 38, 11, Ice);
-			AddHitBox(FVector2D(Left * S, Top * S), FVector2D(250 * S, 54 * S), FName(*FString::Printf(TEXT("Card%d"), I)), true);
-		}
-		Text(P->bHeroLocked ? TEXT("LOCKED    WAITING FOR TEAMS") : FString::Printf(TEXT("%s    %s"), Hero.Name, Hero.Title), X, Y + 170, 16, White);
-		for (int32 I = 0; I < FRelayCatalog::Count(); ++I)
-		{
-			const float Col = float(I % 4);
-			const float Row = float(I / 4);
-			AddHitBox(FVector2D((X - 400 + Col * 200) * S, (Y - 160 + Row * 90) * S), FVector2D(188 * S, 80 * S), FName(*FString::Printf(TEXT("Hero%d"), I)), true);
-		}
-		AddHitBox(FVector2D((X - 90) * S, (Y + 196) * S), FVector2D(180 * S, 28 * S), FName(TEXT("LockHero")), true);
-		if (!P->bHeroLocked)
-		{
-			Rect(X - 90, Y + 196, 180, 28, Mint);
-			Text(TEXT("LOCK HERO"), X, Y + 210, 14, Navy);
-		}
-		return;
-	}
+    const double Now = FPlatformTime::Seconds();
+    if (!SampleStart) SampleStart = Now;
+    ++SampleFrames;
+    if (Now - SampleStart >= .5)
+    {
+        DisplayFPS = FMath::RoundToInt(SampleFrames / (Now-SampleStart));
+        SampleFrames = 0;
+        SampleStart = Now;
+    }
+    float PingMs = 0, InLoss = 0, OutLoss = 0;
+    int32 Links = 0;
+    auto SampleLink = [&](UNetConnection* Link)
+    {
+        if (!Link) return;
+        ++Links;
+        if (auto* PC = Link->PlayerController.Get())
+            if (auto* PS = PC->GetPlayerState<APlayerState>())
+                PingMs = FMath::Max(PingMs, PS->GetPingInMilliseconds());
+        InLoss = FMath::Max(InLoss,100.f*Link->GetInLossPercentage().GetLossPercentage());
+        OutLoss = FMath::Max(OutLoss,100.f*Link->GetOutLossPercentage().GetLossPercentage());
+    };
+    if (auto* Driver = GetWorld()->GetNetDriver())
+    {
+        SampleLink(Driver->ServerConnection);
+        for (auto& Link : Driver->ClientConnections) SampleLink(Link);
+    }
+    const C Quality = InLoss>=2 || OutLoss>=2 || PingMs>=150 ? Red :
+        InLoss>0 || OutLoss>0 || PingMs>=90 ? Gold : Mint;
+    Rect(24,20,242,54,Navy);
+    Rect(24,20,3,54,Quality);
+    Text(DisplayFPS ? FString::Printf(TEXT("%d FPS"),DisplayFPS) : TEXT("-- FPS"),38,36,16,White,0);
+    Text(Links ? FString::Printf(TEXT("%s %.0f ms"),Links>1 ? TEXT("MAX PING") : TEXT("PING"),PingMs)
+               : FString(M->bSolo ? TEXT("SOLO") : TEXT("WAITING")),252,36,15,Quality,1);
+    Text(Links ? FString::Printf(TEXT("LOSS   IN %.1f%%    OUT %.1f%%"),InLoss,OutLoss)
+               : FString(TEXT("LOSS   IN --    OUT --")),38,58,14,Ice,0);
 
-	if (M->Phase != 2)
+	if (M->Phase == 0)
+    {
+        Rect(X-205,Y-44,410,88,Navy);
+        Text(TEXT("WAITING FOR PLAYERS"),X,Y-12,22,Mint);
+        Text(TEXT("CARBINE EQUIPPED     /     ESC  MENU"),X,Y+17,14,Ice);
+        return;
+    }
+    if (M->Phase != 2)
 	{
 		Rect(X - 285, Y - 80, 570, 160, Navy);
 		FString Title = TEXT("WAITING FOR TEAMS");
@@ -253,7 +240,7 @@ void ARelayHUD::DrawHUD()
 		if (M->Phase == 1) Sub = M->bSiege ? TEXT("CAPTURE THEN ESCORT") : TEXT("FIRST TO FIVE");
 		else Sub = (P->bGuest && !M->bSolo) ? TEXT("Waiting for host rematch") : TEXT("[ T ]   REMATCH");
 		Text(Sub, X, Y + 4, 20, White);
-		Text(TEXT("[ ESC ]   LEAVE MATCH     [ TAB ]  SCORE"), X, Y + 47, 16, Ice);
+		Text(TEXT("[ ESC ]   MENU     [ TAB ]  SCORE"), X, Y + 47, 16, Ice);
 		if (P->bScoreboard)
 		{
 			Rect(X - 320, Y + 90, 640, 220, Navy);
@@ -369,9 +356,4 @@ void ARelayHUD::NotifyHitBoxClick(FName BoxName)
 		P->ServerBuyItem(uint8(FCString::Atoi(*Name.Mid(4))));
 		return;
 	}
-	if (P->bHeroLocked) return;
-	if (Name == TEXT("LockHero")) P->ServerSelectHero(P->HeroId, true);
-	else if (Name.StartsWith(TEXT("Hero"))) P->ServerSelectHero(uint8(FCString::Atoi(*Name.Mid(4))), false);
-	else if (Name.StartsWith(TEXT("Talent"))) P->ServerSelectTalent(uint8(FCString::Atoi(*Name.Mid(6))));
-	else if (Name.StartsWith(TEXT("Card"))) P->ServerToggleCard(uint8(FCString::Atoi(*Name.Mid(4))));
 }

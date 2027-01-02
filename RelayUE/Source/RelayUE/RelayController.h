@@ -17,6 +17,14 @@ public:
 	void CloseMenu();
 	void SelectMenu(int Action);
 	void Back();
+    void CleanupRoom();
+    void AwaitRoomCleanup(int32 Action, FString Code, int32 Checks);
+    bool bOnlineBusy = false;
+    void OnlineRoom(int32 Action, FString Code);
+    void LoginForRoom(int32 Action, FString Code, int32 RetriesLeft);
+    void RoomReady(int32 Action, FString Code);
+    void FindRoom(FString Code, int32 Attempt);
+    void RoomError(FString Message);
 	TSharedPtr<class SWidget> Menu;
 	TSharedPtr<class SEditableTextBox> AddressBox;
 	FString Status;

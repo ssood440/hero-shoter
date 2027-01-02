@@ -24,7 +24,7 @@ void ARelayController::BeginPlay()
 	if (!IsLocalController()) return;
 	FRelaySettings::Get().ApplyAll();
 	const bool Solo = GetWorld() && GetWorld()->URL.HasOption(TEXT("solo"));
-	if (GetNetMode() == NM_Standalone && !Solo) OpenMenu();
+	if (GetNetMode() == NM_Standalone && !Solo) { CleanupRoom(); OpenMenu(); }
 	else
 	{
 		bEnableClickEvents = true;
@@ -39,9 +39,9 @@ void ARelayController::PlayerTick(float DeltaTime)
 	if (!IsLocalController() || Menu.IsValid()) return;
 	auto* P = Cast<ARelayRunner>(GetPawn());
 	auto* State = GetWorld() ? GetWorld()->GetGameState<ARelayState>() : nullptr;
-	const bool Selecting = P && State && !P->bHeroLocked && State->Phase != 3;
+
 	const bool Shop = P && P->bShopOpen && P->InPlay();
-	const bool Overlay = Selecting || Shop;
+	const bool Overlay = Shop;
 	bEnableClickEvents = Overlay;
 	bShowMouseCursor = Overlay;
 	if (Overlay) SetInputMode(FInputModeGameAndUI());
@@ -79,7 +79,7 @@ void ARelayController::CloseMenu()
 void ARelayController::Back()
 {
 	if (GetNetMode() != NM_Standalone || (GetWorld() && GetWorld()->URL.HasOption(TEXT("solo"))))
-		UGameplayStatics::OpenLevel(this, TEXT("/Engine/Maps/Entry"), true);
+		{ Screen = 90; OpenMenu(); }
 }
 
 void ARelayController::OpenMenu()
@@ -120,12 +120,19 @@ void ARelayController::OpenMenu()
 	};
 
 	TSharedRef<SVerticalBox> Body = SNew(SVerticalBox);
-	if (Screen == 0)
+	if (Screen == 90)
+    {
+        Body->AddSlot().AutoHeight()[Label(TEXT("MATCH MENU"), 26, Mint)];
+        Body->AddSlot().AutoHeight().Padding(0,12)[Label(GetNetMode()==NM_ListenServer ? TEXT("Leaving ends the match for everyone.") : TEXT("The match continues while this menu is open."), 12, Ice)];
+        Body->AddSlot().AutoHeight()[Button(TEXT("RESUME"), 91, true)];
+        Body->AddSlot().AutoHeight().Padding(0,8)[Button(TEXT("LEAVE MATCH"),92)];
+    }
+    else if (Screen == 0)
 	{
 		const FRelaySettings& Progress = FRelaySettings::Get();
 		Body->AddSlot().AutoHeight()[Label(TEXT("RELAY    /    SUNBREAK"), 13, Mint)];
-		Body->AddSlot().AutoHeight().Padding(0, 6)[Label(TEXT("HERO MATCH"), 36, FLinearColor::White)];
-		Body->AddSlot().AutoHeight().Padding(0, 0, 0, 8)[Label(TEXT("8 HEROES     /     5v5 SIEGE     /     LAN"), 12, Ice)];
+		Body->AddSlot().AutoHeight().Padding(0, 6)[Label(TEXT("CARBINE"), 36, FLinearColor::White)];
+		Body->AddSlot().AutoHeight().Padding(0, 0, 0, 8)[Label(TEXT("DUEL     /     5v5 SIEGE     /     ONLINE"), 12, Ice)];
 		Body->AddSlot().AutoHeight().Padding(0, 0, 0, 18)[Label(*FString::Printf(TEXT("LEVEL %d     XP %d     MATCHES %d     WINS %d"), Progress.Level, Progress.XP, Progress.Matches, Progress.Wins), 12, Ice)];
 		Body->AddSlot().AutoHeight()[Button(TEXT("SOLO DUEL"), 4, true)];
 		Body->AddSlot().AutoHeight().Padding(0, 8)[Button(TEXT("SOLO SIEGE  5v5"), 23)];
@@ -137,7 +144,8 @@ void ARelayController::OpenMenu()
 	{
 		Body->AddSlot().AutoHeight()[Label(TEXT("MULTIPLAYER"), 13, Mint)];
 		Body->AddSlot().AutoHeight().Padding(0, 6, 0, 18)[Label(TEXT("LAN"), 32, FLinearColor::White)];
-		Body->AddSlot().AutoHeight()[Button(TEXT("HOST DUEL"), 1, true)];
+		Body->AddSlot().AutoHeight().Padding(0,5)[Button(TEXT("ONLINE ROOMS"), 80)];
+        Body->AddSlot().AutoHeight()[Button(TEXT("HOST DUEL"), 1, true)];
 		Body->AddSlot().AutoHeight().Padding(0, 8)[Button(TEXT("HOST SIEGE  5v5"), 24)];
 		Body->AddSlot().AutoHeight().Padding(0, 22, 0, 8)[Label(TEXT("JOIN BY IP     /     UDP 7777"), 11, Ice)];
 		Body->AddSlot().AutoHeight()[SAssignNew(AddressBox, SEditableTextBox).HintText(FText::FromString(TEXT("Host IPv4 address"))).Font(FCoreStyle::GetDefaultFontStyle("Regular", 15)).Padding(9)];
@@ -145,7 +153,17 @@ void ARelayController::OpenMenu()
 		Body->AddSlot().AutoHeight()[SNew(STextBlock).Text_Lambda([this]() { return FText::FromString(Status); }).ColorAndOpacity(Mint).AutoWrapText(true)];
 		Body->AddSlot().AutoHeight().Padding(0, 16, 0, 0)[Button(TEXT("BACK"), 7)];
 	}
-	else if (Screen == 2)
+	else if (Screen == 80)
+    {
+        Body->AddSlot().AutoHeight()[Label(TEXT("ONLINE ROOMS v4"), 26, Mint)];
+        Body->AddSlot().AutoHeight().Padding(0,10)[SAssignNew(AddressBox, SEditableTextBox).HintText(FText::FromString(TEXT("Shared code (8-16 letters or digits)"))).Padding(9)];
+        Body->AddSlot().AutoHeight()[Button(TEXT("CREATE DUEL"),81)];
+        Body->AddSlot().AutoHeight().Padding(0,8)[Button(TEXT("CREATE SIEGE"),82)];
+        Body->AddSlot().AutoHeight()[Button(TEXT("JOIN ROOM"),83,true)];
+        Body->AddSlot().AutoHeight()[SNew(STextBlock).Text_Lambda([this](){return FText::FromString(Status);}).ColorAndOpacity(Mint).AutoWrapText(true)];
+        Body->AddSlot().AutoHeight()[Button(TEXT("BACK"),5)];
+    }
+    else if (Screen == 2)
 	{
 		Body->AddSlot().AutoHeight()[Label(TEXT("SETTINGS"), 13, Mint)];
 		Body->AddSlot().AutoHeight().Padding(0, 6, 0, 18)[Label(TEXT("OPTIONS"), 32, FLinearColor::White)];
@@ -218,10 +236,20 @@ void ARelayController::OpenMenu()
 void ARelayController::SelectMenu(int Action)
 {
 	FRelaySettings& S = FRelaySettings::Get();
-	if (Action == 1)
+	if (Action == 91 || Action == 92)
+    {
+        CloseMenu();
+        bShowMouseCursor = false;
+        SetInputMode(FInputModeGameOnly());
+        if (Action == 92) UGameplayStatics::OpenLevel(this,TEXT("/Engine/Maps/Entry"),true);
+        return;
+    }
+    if (Action == 80) { Screen=80; Status.Reset(); QueueMenu(); return; }
+    if (Action >= 81 && Action <= 83 && AddressBox.IsValid()) { OnlineRoom(Action, AddressBox->GetText().ToString().TrimStartAndEnd().ToUpper()); return; }
+    if (Action == 1)
 	{
 		Status = TEXT("Starting host...");
-		UGameplayStatics::OpenLevel(this, TEXT("/Engine/Maps/Entry"), true, TEXT("listen"));
+		UGameplayStatics::OpenLevel(this, TEXT("/Engine/Maps/Entry"), true, TEXT("listen?bUseIPSockets"));
 		return;
 	}
 	if (Action == 2)
@@ -254,7 +282,7 @@ void ARelayController::SelectMenu(int Action)
 	if (Action == 24)
 	{
 		Status = TEXT("Starting siege host...");
-		UGameplayStatics::OpenLevel(this, TEXT("/Engine/Maps/Entry"), true, TEXT("listen?siege"));
+		UGameplayStatics::OpenLevel(this, TEXT("/Engine/Maps/Entry"), true, TEXT("listen?siege?bUseIPSockets"));
 		return;
 	}
 	if (Action == 11) S.MasterVolume = FMath::Clamp(S.MasterVolume - .1f, 0.f, 1.f);
